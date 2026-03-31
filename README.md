@@ -150,7 +150,7 @@ SambaConfigProject/
 
 | Dependency | Purpose |
 |---|---|
-| **selinux-policy-devel policycoreutils** (SUSE) / **libselinux1-dev, libsepol-dev, selinux-policy-dev** (Debian) | Build SELinux policy module (`-DENABLE_SELINUX=ON`) |
+| **selinux-policy-devel policycoreutils** (SUSE) | Build SELinux policy module (`-DENABLE_SELINUX=ON`) |
 
 ### Package Installation Examples
 
@@ -228,13 +228,13 @@ This installs:
 
 | Component | Path |
 |---|---|
-| GUI application | `/usr/local/bin/SambaConfig` |
-| Wrapper script | `/usr/local/bin/SambaConfig.sh` |
-| D-Bus helper | `/usr/local/bin/SambaConfigHelper` |
-| Shared library | `/usr/local/lib64/libSambaConfigUtility.so` |
-| D-Bus config | `/etc/dbus-1/system.d/org.presire.sambaconfig.conf` |
-| D-Bus service | `/etc/dbus-1/system-services/org.presire.sambaconfig.service` |
-| PolKit policy | `/etc/polkit-1/actions/org.presire.sambaconfig.policy` |
+| GUI application | `/usr/bin/SambaConfig` |
+| Wrapper script | `/usr/bin/SambaConfig.sh` |
+| D-Bus helper | `/usr/libexec/SambaConfigHelper` |
+| Shared library | `/usr/lib64/libSambaConfigUtility.so` |
+| D-Bus config | `/usr/share/dbus-1/system.d/org.presire.sambaconfig.conf` |
+| D-Bus service | `/usr/share/dbus-1/system-services/org.presire.sambaconfig.service` |
+| PolKit policy | `/usr/share/polkit-1/actions/org.presire.sambaconfig.policy` |
 | Desktop entry | `/usr/share/applications/SambaConfig.desktop` |
 | Icon | `/usr/share/icons/hicolor/128x128/apps/SambaConfig.png` |
 
@@ -244,12 +244,12 @@ If built with `-DENABLE_SELINUX=ON`:
 
 ```bash
 # Load the policy module
-sudo semodule -i /usr/local/share/selinux/packages/sambaconfig.pp
+sudo semodule -i /usr/share/selinux/packages/sambaconfig.pp
 
 # Apply file contexts
-sudo restorecon -Rv /usr/local/bin/SambaConfig*
-sudo restorecon -Rv /usr/local/bin/SambaConfigHelper
-sudo restorecon -Rv /usr/local/lib64/libSambaConfigUtility*
+sudo restorecon -Rv /usr/bin/SambaConfig*
+sudo restorecon -Rv /usr/libexec/SambaConfigHelper
+sudo restorecon -Rv /usr/lib64/libSambaConfigUtility*
 ```
 
 
@@ -260,6 +260,10 @@ sudo restorecon -Rv /usr/local/lib64/libSambaConfigUtility*
 From the desktop menu, or from the command line:  
 
 ```bash
+SambaConfig
+
+または
+
 SambaConfig.sh
 ```
 

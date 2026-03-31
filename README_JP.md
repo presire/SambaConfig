@@ -149,7 +149,7 @@ SambaConfigProject/
 
 | 依存パッケージ | 用途 |
 |---|---|
-| **selinux-policy-devel, policycoreutils** (SUSE) / **libselinux1-dev, libsepol-dev, selinux-policy-dev** (Debian) | SELinuxポリシーモジュールのビルド (`-DENABLE_SELINUX=ON`) |
+| **selinux-policy-devel, policycoreutils** (SUSE) | SELinuxポリシーモジュールのビルド (`-DENABLE_SELINUX=ON`) |
 
 ### パッケージインストール例
 
@@ -226,13 +226,13 @@ sudo cmake --install Release --prefix /usr/local
 
 | コンポーネント | パス |
 |---|---|
-| GUIアプリケーション | `/usr/local/bin/SambaConfig` |
-| ラッパースクリプト | `/usr/local/bin/SambaConfig.sh` |
-| D-Busヘルパー | `/usr/local/bin/SambaConfigHelper` |
-| 共有ライブラリ | `/usr/local/lib64/libSambaConfigUtility.so` |
-| D-Bus設定 | `/etc/dbus-1/system.d/org.presire.sambaconfig.conf` |
-| D-Busサービス | `/etc/dbus-1/system-services/org.presire.sambaconfig.service` |
-| PolKitポリシー | `/etc/polkit-1/actions/org.presire.sambaconfig.policy` |
+| GUIアプリケーション | `/usr/bin/SambaConfig` |
+| ラッパースクリプト<br>(オプションで指定した場合) | `/usr/bin/SambaConfig.sh` |
+| D-Busヘルパー | `/usr/libexec/SambaConfigHelper` |
+| 共有ライブラリ | `/usr/lib64/libSambaConfigUtility.so` |
+| D-Bus設定 | `/usr/share/dbus-1/system.d/org.presire.sambaconfig.conf` |
+| D-Busサービス | `/usr/share/dbus-1/system-services/org.presire.sambaconfig.service` |
+| PolKitポリシー | `/usr/share/polkit-1/actions/org.presire.sambaconfig.policy` |
 | デスクトップエントリ | `/usr/share/applications/SambaConfig.desktop` |
 | アイコン | `/usr/share/icons/hicolor/128x128/apps/SambaConfig.png` |
 
@@ -242,12 +242,12 @@ sudo cmake --install Release --prefix /usr/local
 
 ```bash
 # ポリシーモジュールのロード
-sudo semodule -i /usr/local/share/selinux/packages/sambaconfig.pp
+sudo semodule -i /usr/share/selinux/packages/sambaconfig.pp
 
 # ファイルコンテキストの適用
-sudo restorecon -Rv /usr/local/bin/SambaConfig*
-sudo restorecon -Rv /usr/local/bin/SambaConfigHelper
-sudo restorecon -Rv /usr/local/lib64/libSambaConfigUtility*
+sudo restorecon -Rv /usr/bin/SambaConfig*
+sudo restorecon -Rv /usr/libexec/SambaConfigHelper
+sudo restorecon -Rv /usr/lib64/libSambaConfigUtility*
 ```
 
 
@@ -258,6 +258,10 @@ sudo restorecon -Rv /usr/local/lib64/libSambaConfigUtility*
 デスクトップメニューから起動するか、コマンドラインで実行します。  
 
 ```bash
+SambaConfig
+
+または
+
 SambaConfig.sh
 ```
 
