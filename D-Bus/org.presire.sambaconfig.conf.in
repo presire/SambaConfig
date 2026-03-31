@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?> <!-- -*- XML -*- -->
+<!DOCTYPE busconfig PUBLIC
+ "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+
+<busconfig>
+
+  <!-- This configuration file specifies the required security policies
+       for the PolicyKit to work. -->
+
+  <!-- Only user root can own the PackageKit service -->
+  <!-- PackageKitサービスを所有できるのはrootユーザのみである -->
+  <policy user="root">
+    <allow own="org.presire.sambaconfig"/>
+    <allow send_destination="org.presire.sambaconfig"/>
+    <allow receive_sender="org.presire.sambaconfig"/>
+  </policy>
+
+  <!-- Allow all users to call interface methods -->
+  <!-- Actual authorization is controlled by Polkit -->
+  <!-- 全ユーザにD-Busアクセスを許可し、認可はPolKitで制御する -->
+  <policy context="default">
+    <allow send_destination="org.presire.sambaconfig"/>
+    <allow receive_sender="org.presire.sambaconfig"/>
+  </policy>
+
+</busconfig>

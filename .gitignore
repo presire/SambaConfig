@@ -14,16 +14,14 @@
 **/*.a
 **/*.out
 **/*.0
-**/Makefile
 
 # プロジェクト固有
 **/ca/
 **/key/
-**/SambaConfig.json
 **/*_bak.*
 **/*_bak/
+**/SambaConfig.json
 **/Required_Build.txt
-**/org.presire.sambaconfig*
 
 # IDE
 **/*.user
