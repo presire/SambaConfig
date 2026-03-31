@@ -1,0 +1,633 @@
+# ==============================================================================
+# SELinux policy module for SambaConfig - Samba GUI configuration tool
+# ==============================================================================
+#
+# Domains:
+#   sambaconfig_helper_t  - D-Bus activated helper (root privileges)
+#   sambaconfig_app_t     - GUI application (user context)
+#
+# File types:
+#   sambaconfig_helper_exec_t - SambaConfigHelper binary
+#   sambaconfig_app_exec_t    - SambaConfig binary / script
+#   sambaconfig_lib_t         - libSambaConfigUtility.so
+#   sambaconfig_conf_t        - User config (~/.config/SambaConfig/)
+#   sambaconfig_polkit_t      - PolKit policy file
+#
+# Prerequisites:
+#   - samba policy module (provides samba_etc_t)
+#   - dbus policy module (provides system_dbusd_t)
+#   - polkit policy module (provides policykit_t)
+#
+# Build and install:
+#   make -f /usr/share/selinux/devel/Makefile sambaconfig.pp
+#   semodule -i sambaconfig.pp
+#
+# Apply file contexts (paths depend on CMAKE_INSTALL_PREFIX):
+#   restorecon -Rv <prefix>/bin/SambaConfig*
+#   restorecon -Rv <prefix>/libexec/SambaConfigHelper
+#   restorecon -Rv <prefix>/lib64/libSambaConfigUtility*
+#   restorecon -Rv /usr/share/polkit-1/actions/org.presire.sambaconfig.policy
+#
+# Debug (permissive mode):
+#   semanage permissive -a sambaconfig_helper_t
+#   semanage permissive -a sambaconfig_app_t
+#
+# ==============================================================================
+
+module sambaconfig 1.0;
+
+
+# ==============================================================================
+# Required external types, attributes, classes
+# ==============================================================================
+
+require {
+    # --- Roles ---
+    role system_r;
+
+    # --- Attributes ---
+    attribute domain;
+    attribute file_type;
+    attribute exec_type;
+
+    # --- Domain types ---
+    type system_dbusd_t;           # D-Bus system daemon
+    type policykit_t;              # PolicyKit daemon
+    type init_t;                   # systemd / init
+
+    # --- File system types ---
+    type etc_t;                    # /etc files
+    type samba_etc_t;              # /etc/samba files (from samba module)
+    type bin_t;                    # /usr/bin executables
+    type shell_exec_t;             # /bin/sh, /bin/bash
+    type usr_t;                    # /usr files
+    type lib_t;                    # /usr/lib, /usr/lib64 shared libraries
+    type ld_so_t;                  # dynamic linker (ld-linux.so)
+    type ld_so_cache_t;            # linker cache (ld.so.cache)
+    type tmp_t;                    # /tmp files
+    type var_run_t;                # /var/run files
+    type passwd_file_t;            # /etc/passwd, /etc/group
+    type proc_t;                   # /proc filesystem
+    type sysfs_t;                  # /sys filesystem
+    type null_device_t;            # /dev/null
+    type urandom_device_t;         # /dev/urandom
+    type devpts_t;                 # /dev/pts pseudo-terminals (QProcess)
+    type user_home_dir_t;          # user home directory
+    type user_home_t;              # user home files
+    type node_t;                   # network nodes
+
+    # --- Object classes and permissions ---
+    class dbus { acquire_svc send_msg };
+    class process { fork signal sigchld transition setpgid getsched execmem };
+    class file { read write open getattr setattr create unlink rename execute execute_no_trans entrypoint map ioctl lock };
+    class dir { search read write open getattr add_name remove_name create };
+    class lnk_file { read getattr };
+    class fifo_file { read write open getattr ioctl };
+    class chr_file { read write open getattr ioctl map };
+    class sock_file { write getattr };
+    class unix_stream_socket { create connect bind listen accept read write getattr setattr connectto shutdown };
+    class unix_dgram_socket { create connect bind read write getattr setattr sendto };
+    class tcp_socket { create connect bind read write getattr setattr close shutdown name_connect };
+    class udp_socket { create connect bind read write getattr setattr close sendto };
+    class netlink_route_socket { create bind read write getattr nlmsg_read };
+    class fd { use };
+    class capability { dac_override dac_read_search fowner };
+}
+
+
+# ==============================================================================
+# Type declarations
+# ==============================================================================
+
+# --- Helper domain (D-Bus activated, runs as root) ---
+type sambaconfig_helper_t;
+type sambaconfig_helper_exec_t;
+typeattribute sambaconfig_helper_t domain;
+typeattribute sambaconfig_helper_exec_t file_type, exec_type;
+
+# --- App domain (GUI, runs as user) ---
+type sambaconfig_app_t;
+type sambaconfig_app_exec_t;
+typeattribute sambaconfig_app_t domain;
+typeattribute sambaconfig_app_exec_t file_type, exec_type;
+
+# --- Shared library (libSambaConfigUtility.so) ---
+type sambaconfig_lib_t;
+typeattribute sambaconfig_lib_t file_type;
+
+# --- User configuration files (~/.config/SambaConfig/) ---
+type sambaconfig_conf_t;
+typeattribute sambaconfig_conf_t file_type;
+
+# --- PolKit policy file (written by ChangeAuthMode) ---
+type sambaconfig_polkit_t;
+typeattribute sambaconfig_polkit_t file_type;
+
+
+# ==============================================================================
+# Role assignments
+# ==============================================================================
+
+role system_r types sambaconfig_helper_t;
+role system_r types sambaconfig_app_t;
+
+
+# ==============================================================================
+# Domain transition: D-Bus daemon -> Helper
+# ==============================================================================
+# When D-Bus daemon (system_dbusd_t) activates the helper service,
+# it executes SambaConfigHelper binary and transitions to sambaconfig_helper_t.
+
+type_transition system_dbusd_t sambaconfig_helper_exec_t:process sambaconfig_helper_t;
+allow system_dbusd_t sambaconfig_helper_exec_t:file { read getattr open execute };
+allow system_dbusd_t sambaconfig_helper_t:process transition;
+allow sambaconfig_helper_t sambaconfig_helper_exec_t:file { read getattr open execute entrypoint };
+allow sambaconfig_helper_t system_dbusd_t:fd use;
+allow sambaconfig_helper_t system_dbusd_t:fifo_file { read write open getattr };
+allow sambaconfig_helper_t system_dbusd_t:process sigchld;
+
+
+# ##############################################################################
+#
+#   sambaconfig_helper_t - SambaConfigHelper policy
+#
+# ##############################################################################
+
+# ------------------------------------------------------------------------------
+# Process operations
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t self:process { fork signal sigchld setpgid getsched };
+allow sambaconfig_helper_t self:fifo_file { read write open getattr ioctl };
+allow sambaconfig_helper_t self:unix_stream_socket { create connect bind listen accept read write getattr };
+allow sambaconfig_helper_t self:unix_dgram_socket { create connect bind read write getattr };
+
+# Network sockets for libsmbclient (SMB/CIFS, DNS resolution)
+allow sambaconfig_helper_t self:tcp_socket { create connect bind read write getattr setattr close shutdown };
+allow sambaconfig_helper_t self:udp_socket { create connect bind read write getattr setattr close };
+allow sambaconfig_helper_t self:netlink_route_socket { create bind read write getattr nlmsg_read };
+
+# Linux capabilities (helper runs as root)
+allow sambaconfig_helper_t self:capability { dac_override dac_read_search fowner };
+
+# ------------------------------------------------------------------------------
+# D-Bus: system bus - acquire service name and communicate
+# Service: org.presire.sambaconfig
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t system_dbusd_t:dbus { acquire_svc send_msg };
+allow sambaconfig_helper_t system_dbusd_t:unix_stream_socket connectto;
+allow system_dbusd_t sambaconfig_helper_t:dbus send_msg;
+
+# ------------------------------------------------------------------------------
+# D-Bus: PolKit authorization checks
+# Every D-Bus method calls PolkitQt1::Authority::checkAuthorizationSync()
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t policykit_t:dbus send_msg;
+allow policykit_t sambaconfig_helper_t:dbus send_msg;
+
+# ------------------------------------------------------------------------------
+# Samba configuration files
+# Read/Write: /etc/samba/, /usr/local/samba/etc/, /usr/local/etc/samba/
+# Operations: ReadSambaFile, WriteSambaFile (atomic write with .tmp and .bak)
+# File contexts for non-standard paths defined in sambaconfig.fc
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t samba_etc_t:dir { search read write getattr open add_name remove_name };
+allow sambaconfig_helper_t samba_etc_t:file { read write open getattr setattr create unlink rename };
+allow sambaconfig_helper_t samba_etc_t:lnk_file { read getattr };
+
+# ------------------------------------------------------------------------------
+# PolKit policy file
+# ChangeAuthMode reads/writes org.presire.sambaconfig.policy
+# Also allow policykit_t to read the relabeled file
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t sambaconfig_polkit_t:file { read write open getattr setattr };
+allow policykit_t sambaconfig_polkit_t:file { read open getattr };
+
+# ------------------------------------------------------------------------------
+# /etc general access (path resolution, nsswitch.conf, etc.)
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t etc_t:dir { search read getattr };
+allow sambaconfig_helper_t etc_t:file { read open getattr };
+allow sambaconfig_helper_t etc_t:lnk_file { read getattr };
+
+# /etc/passwd, /etc/group (getpwuid, getgrgid, getgrouplist, getpwent)
+allow sambaconfig_helper_t passwd_file_t:file { read open getattr };
+
+# ------------------------------------------------------------------------------
+# Execute external commands
+# testparm: /usr/bin/testparm, /usr/sbin/testparm, /usr/local/bin/testparm,
+#           /usr/local/samba/bin/testparm
+# smbpasswd: smbpasswd -a / -x (CreateUser, DeleteUser)
+# pdbedit:   pdbedit -L (GetLocalSambaUsers)
+# QProcess uses shell for pipe operations
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t bin_t:dir { search read getattr };
+allow sambaconfig_helper_t bin_t:file { read getattr open execute execute_no_trans };
+allow sambaconfig_helper_t shell_exec_t:file { read getattr open execute execute_no_trans };
+
+# ------------------------------------------------------------------------------
+# Shared library: libSambaConfigUtility.so
+# File permission checks, process execution, user/group queries
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t sambaconfig_lib_t:file { read open getattr execute map };
+
+# System shared libraries (Qt6, PolkitQt6, libsmbclient, glibc, etc.)
+allow sambaconfig_helper_t lib_t:dir { search read getattr };
+allow sambaconfig_helper_t lib_t:file { read open getattr execute map };
+allow sambaconfig_helper_t lib_t:lnk_file { read getattr };
+allow sambaconfig_helper_t ld_so_t:file { read open getattr execute map };
+allow sambaconfig_helper_t ld_so_cache_t:file { read open getattr map };
+
+# ------------------------------------------------------------------------------
+# /usr hierarchy (Qt resources, locale, library search paths)
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t usr_t:dir { search read getattr };
+allow sambaconfig_helper_t usr_t:file { read open getattr };
+allow sambaconfig_helper_t usr_t:lnk_file { read getattr };
+
+# ------------------------------------------------------------------------------
+# Temporary files (QProcess, atomic file writes)
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t tmp_t:dir { search read write getattr add_name remove_name };
+allow sambaconfig_helper_t tmp_t:file { read write open getattr create unlink setattr };
+
+# ------------------------------------------------------------------------------
+# /proc, /sys filesystem
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t proc_t:dir { search read getattr };
+allow sambaconfig_helper_t proc_t:file { read open getattr };
+allow sambaconfig_helper_t sysfs_t:dir { search read getattr };
+allow sambaconfig_helper_t sysfs_t:file { read open getattr };
+
+# ------------------------------------------------------------------------------
+# Device nodes
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t null_device_t:chr_file { read write open getattr };
+allow sambaconfig_helper_t urandom_device_t:chr_file { read open getattr };
+allow sambaconfig_helper_t devpts_t:chr_file { read write open getattr ioctl };
+
+# ------------------------------------------------------------------------------
+# /var/run (D-Bus socket, PID files)
+# ------------------------------------------------------------------------------
+allow sambaconfig_helper_t var_run_t:dir { search read getattr };
+allow sambaconfig_helper_t var_run_t:file { read open getattr };
+allow sambaconfig_helper_t var_run_t:sock_file { write getattr };
+
+
+# ##############################################################################
+#
+#   sambaconfig_app_t - SambaConfigApp policy
+#
+# ##############################################################################
+
+# ------------------------------------------------------------------------------
+# Process operations
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t self:process { fork signal sigchld setpgid getsched };
+allow sambaconfig_app_t self:fifo_file { read write open getattr ioctl };
+allow sambaconfig_app_t self:unix_stream_socket { create connect bind listen accept read write getattr };
+allow sambaconfig_app_t self:unix_dgram_socket { create connect bind read write getattr };
+
+# ------------------------------------------------------------------------------
+# D-Bus: system bus (client only - no acquire_svc)
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t system_dbusd_t:dbus send_msg;
+allow sambaconfig_app_t system_dbusd_t:unix_stream_socket connectto;
+allow system_dbusd_t sambaconfig_app_t:dbus send_msg;
+
+# ------------------------------------------------------------------------------
+# D-Bus: chat with SambaConfigHelper
+# App calls: ReadSambaFile, WriteSambaFile, ExecuteTestparm,
+#            CreateUser, DeleteUser, GetLocalSambaUsers, ChangeAuthMode
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t sambaconfig_helper_t:dbus send_msg;
+allow sambaconfig_helper_t sambaconfig_app_t:dbus send_msg;
+
+# ------------------------------------------------------------------------------
+# D-Bus: systemd service management
+# SambaService: StartUnit, StopUnit, GetUnit, Get ActiveState
+# Services: smbd/smb, nmbd/nmb
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t init_t:dbus send_msg;
+allow init_t sambaconfig_app_t:dbus send_msg;
+
+# ------------------------------------------------------------------------------
+# User configuration files: ~/.config/SambaConfig/
+# QSettings INI file, temporary smb.conf/ServerOptions files
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t sambaconfig_conf_t:dir { search read write getattr open add_name remove_name create };
+allow sambaconfig_app_t sambaconfig_conf_t:file { read write open getattr setattr create unlink rename };
+
+# User home directory access (parent directories)
+allow sambaconfig_app_t user_home_dir_t:dir { search read getattr };
+allow sambaconfig_app_t user_home_t:dir { search read write getattr open add_name remove_name create };
+allow sambaconfig_app_t user_home_t:file { read write open getattr setattr create unlink };
+
+# ------------------------------------------------------------------------------
+# Samba configuration files (read-only direct access)
+# SambaConfigReader reads smb.conf directly when user has file permissions
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t samba_etc_t:dir { search read getattr };
+allow sambaconfig_app_t samba_etc_t:file { read open getattr };
+allow sambaconfig_app_t samba_etc_t:lnk_file { read getattr };
+
+# ------------------------------------------------------------------------------
+# /etc general access
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t etc_t:dir { search read getattr };
+allow sambaconfig_app_t etc_t:file { read open getattr };
+allow sambaconfig_app_t etc_t:lnk_file { read getattr };
+
+# /etc/passwd, /etc/group (user/group enumeration: getpwent, getgrent, etc.)
+allow sambaconfig_app_t passwd_file_t:file { read open getattr };
+
+# ------------------------------------------------------------------------------
+# Execute external commands
+# testparm:  Samba config validation
+# which:     Command path discovery (via SambaConfigUtility)
+# pdbedit:   Samba user listing (when user has execute permission)
+# QProcess uses shell for pipe operations
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t bin_t:dir { search read getattr };
+allow sambaconfig_app_t bin_t:file { read getattr open execute execute_no_trans };
+allow sambaconfig_app_t shell_exec_t:file { read getattr open execute execute_no_trans };
+
+# Execute self for application restart (QProcess::startDetached)
+allow sambaconfig_app_t sambaconfig_app_exec_t:file { read getattr open execute execute_no_trans entrypoint };
+
+# ------------------------------------------------------------------------------
+# Shared library: libSambaConfigUtility.so
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t sambaconfig_lib_t:file { read open getattr execute map };
+
+# System shared libraries (Qt6, glibc, Mesa/OpenGL, etc.)
+allow sambaconfig_app_t lib_t:dir { search read getattr };
+allow sambaconfig_app_t lib_t:file { read open getattr execute map };
+allow sambaconfig_app_t lib_t:lnk_file { read getattr };
+allow sambaconfig_app_t ld_so_t:file { read open getattr execute map };
+allow sambaconfig_app_t ld_so_cache_t:file { read open getattr map };
+
+# ------------------------------------------------------------------------------
+# /usr hierarchy (Qt QML plugins, icons, translations)
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t usr_t:dir { search read getattr };
+allow sambaconfig_app_t usr_t:file { read open getattr };
+allow sambaconfig_app_t usr_t:lnk_file { read getattr };
+
+# ------------------------------------------------------------------------------
+# Temporary files
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t tmp_t:dir { search read write getattr add_name remove_name };
+allow sambaconfig_app_t tmp_t:file { read write open getattr create unlink setattr };
+
+# ------------------------------------------------------------------------------
+# /proc, /sys filesystem
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t proc_t:dir { search read getattr };
+allow sambaconfig_app_t proc_t:file { read open getattr };
+allow sambaconfig_app_t sysfs_t:dir { search read getattr };
+allow sambaconfig_app_t sysfs_t:file { read open getattr };
+
+# ------------------------------------------------------------------------------
+# Device nodes
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t null_device_t:chr_file { read write open getattr };
+allow sambaconfig_app_t urandom_device_t:chr_file { read open getattr };
+allow sambaconfig_app_t devpts_t:chr_file { read write open getattr ioctl };
+
+# ------------------------------------------------------------------------------
+# /var/run (D-Bus socket)
+# ------------------------------------------------------------------------------
+allow sambaconfig_app_t var_run_t:dir { search read getattr };
+allow sambaconfig_app_t var_run_t:sock_file { write getattr };
+
+
+# ##############################################################################
+#
+#   Optional policy blocks
+#   Types that may not exist on all distributions
+#
+# ##############################################################################
+
+# ------------------------------------------------------------------------------
+# Unconfined domain -> App transition (targeted policy)
+# User launches SambaConfig from desktop / terminal
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type unconfined_t;
+        role unconfined_r;
+    }
+
+    role unconfined_r types sambaconfig_app_t;
+    type_transition unconfined_t sambaconfig_app_exec_t:process sambaconfig_app_t;
+    allow unconfined_t sambaconfig_app_exec_t:file { read getattr open execute };
+    allow unconfined_t sambaconfig_app_t:process transition;
+    allow sambaconfig_app_t unconfined_t:fd use;
+    allow sambaconfig_app_t unconfined_t:fifo_file { read write open getattr };
+    allow sambaconfig_app_t unconfined_t:process sigchld;
+}
+
+# ------------------------------------------------------------------------------
+# /usr/sbin executables (separate sbin_t on non-merged systems)
+# testparm, smbpasswd may reside in /usr/sbin/
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type sbin_t;
+    }
+
+    allow sambaconfig_helper_t sbin_t:dir { search read getattr };
+    allow sambaconfig_helper_t sbin_t:file { read getattr open execute execute_no_trans };
+    allow sambaconfig_app_t sbin_t:dir { search read getattr };
+    allow sambaconfig_app_t sbin_t:file { read getattr open execute execute_no_trans };
+}
+
+# ------------------------------------------------------------------------------
+# PolKit authentication agent
+# Authorization dialog interaction
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type polkit_auth_t;
+    }
+
+    allow sambaconfig_helper_t polkit_auth_t:dbus send_msg;
+    allow polkit_auth_t sambaconfig_helper_t:dbus send_msg;
+    allow sambaconfig_app_t polkit_auth_t:dbus send_msg;
+    allow polkit_auth_t sambaconfig_app_t:dbus send_msg;
+}
+
+# ------------------------------------------------------------------------------
+# SMB network ports (libsmbclient: TCP 445, 139)
+# GetSambaUsers connects to remote Samba servers
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type smbd_port_t;
+    }
+
+    allow sambaconfig_helper_t smbd_port_t:tcp_socket name_connect;
+}
+
+optional {
+    require {
+        type nmbd_port_t;
+    }
+
+    allow sambaconfig_helper_t nmbd_port_t:tcp_socket name_connect;
+}
+
+# ------------------------------------------------------------------------------
+# DNS resolution (libsmbclient hostname lookup)
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type dns_port_t;
+    }
+
+    allow sambaconfig_helper_t dns_port_t:tcp_socket name_connect;
+    allow sambaconfig_helper_t dns_port_t:udp_socket sendto;
+}
+
+# ------------------------------------------------------------------------------
+# Network configuration (/etc/resolv.conf, /etc/hosts)
+# Required by libsmbclient for name resolution
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type net_conf_t;
+    }
+
+    allow sambaconfig_helper_t net_conf_t:file { read open getattr };
+}
+
+# ------------------------------------------------------------------------------
+# SSL/TLS certificates (libsmbclient encrypted connections)
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type cert_t;
+    }
+
+    allow sambaconfig_helper_t cert_t:dir { search read getattr };
+    allow sambaconfig_helper_t cert_t:file { read open getattr };
+}
+
+# ------------------------------------------------------------------------------
+# firewalld D-Bus (port management)
+# FirewalldManager: getZones, addPort, removePort, runtimeToPermanent, reload
+# Ports: SMB(445), NetBIOS(137-139), LDAP(389), LDAPS(636), DNS(53), Kerberos(88)
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type firewalld_t;
+    }
+
+    allow sambaconfig_app_t firewalld_t:dbus send_msg;
+    allow firewalld_t sambaconfig_app_t:dbus send_msg;
+}
+
+# ------------------------------------------------------------------------------
+# systemd unit files (service existence check)
+# SambaService checks: smbd.service, smb.service, nmbd.service, nmb.service
+# in /usr/lib/systemd/system/ and /etc/systemd/system/
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type systemd_unit_file_t;
+    }
+
+    allow sambaconfig_app_t systemd_unit_file_t:dir { search read getattr };
+    allow sambaconfig_app_t systemd_unit_file_t:file { read open getattr };
+}
+
+# ------------------------------------------------------------------------------
+# X11/Wayland display (GUI rendering)
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type xserver_t;
+    }
+
+    allow sambaconfig_app_t xserver_t:unix_stream_socket connectto;
+}
+
+optional {
+    require {
+        type xdm_t;
+    }
+
+    allow sambaconfig_app_t xdm_t:unix_stream_socket connectto;
+}
+
+# ------------------------------------------------------------------------------
+# Locale data (i18n: Japanese / English)
+# Qt translations (.qm files) and system locale
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type locale_t;
+    }
+
+    allow sambaconfig_helper_t locale_t:dir { search read getattr };
+    allow sambaconfig_helper_t locale_t:file { read open getattr map };
+    allow sambaconfig_app_t locale_t:dir { search read getattr };
+    allow sambaconfig_app_t locale_t:file { read open getattr map };
+}
+
+# ------------------------------------------------------------------------------
+# Font files (GUI text rendering)
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type fonts_t;
+    }
+
+    allow sambaconfig_app_t fonts_t:dir { search read getattr };
+    allow sambaconfig_app_t fonts_t:file { read open getattr map };
+}
+
+# ------------------------------------------------------------------------------
+# XDG config home (~/.config directory)
+# Some distributions label ~/.config as config_home_t instead of user_home_t
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type config_home_t;
+    }
+
+    allow sambaconfig_app_t config_home_t:dir { search read write getattr open add_name remove_name create };
+    allow sambaconfig_app_t config_home_t:file { read write open getattr setattr create unlink };
+}
+
+# ------------------------------------------------------------------------------
+# D-Bus daemon socket (/var/run/dbus/system_bus_socket)
+# Some distributions label this as system_dbusd_var_run_t
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type system_dbusd_var_run_t;
+    }
+
+    allow sambaconfig_helper_t system_dbusd_var_run_t:dir search;
+    allow sambaconfig_helper_t system_dbusd_var_run_t:sock_file write;
+    allow sambaconfig_app_t system_dbusd_var_run_t:dir search;
+    allow sambaconfig_app_t system_dbusd_var_run_t:sock_file write;
+}
+
+# ------------------------------------------------------------------------------
+# GPU / DRI device access (Qt/OpenGL rendering)
+# ------------------------------------------------------------------------------
+optional {
+    require {
+        type dri_device_t;
+    }
+
+    allow sambaconfig_app_t dri_device_t:chr_file { read write open getattr ioctl map };
+}
+
+# ------------------------------------------------------------------------------
+# Mesa/Qt JIT compilation (execmem)
+# Uncomment if Qt/Mesa OpenGL requires executable memory
+# ------------------------------------------------------------------------------
+# allow sambaconfig_app_t self:process execmem;

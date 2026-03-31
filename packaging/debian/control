@@ -1,0 +1,30 @@
+Source: sambaconfig
+Section: admin
+Priority: optional
+Maintainer: Presire <presire@github.com>
+Build-Depends: debhelper-compat (= 13),
+               cmake (>= 3.21),
+               g++,
+               pkg-config,
+               qt6-base-dev (>= 6.2),
+               qt6-declarative-dev (>= 6.2),
+               qt6-tools-dev (>= 6.2),
+               qt6-tools-dev-tools (>= 6.2),
+               qt6-l10n-tools (>= 6.2),
+               qml6-module-qtquick-controls,
+               libpolkit-qt6-1-dev,
+               libsmbclient-dev
+Standards-Version: 4.6.2
+Homepage: https://github.com/presire/SambaConfigProject
+
+Package: sambaconfig
+Architecture: amd64
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         samba-common-bin,
+         policykit-1
+Description: GUI configuration tool for Samba
+ SambaConfig provides a graphical user interface for configuring Samba
+ (smb.conf) on Linux systems. It uses D-Bus and PolicyKit for privilege
+ escalation, allowing administrators to manage Samba shares, users, and
+ settings without direct root access.

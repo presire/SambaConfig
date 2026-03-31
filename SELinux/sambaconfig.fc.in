@@ -1,0 +1,52 @@
+# SELinux file contexts for SambaConfig - Samba GUI configuration tool
+#
+# Apply contexts after installation:
+#   restorecon -Rv <prefix>/bin/SambaConfig*
+#   restorecon -Rv <prefix>/libexec/SambaConfigHelper
+#   restorecon -Rv <prefix>/lib64/libSambaConfigUtility*
+#   restorecon -Rv /usr/share/polkit-1/actions/org.presire.sambaconfig.policy
+#
+# For user config directories:
+#   restorecon -Rv ~/.config/SambaConfig/
+
+
+# ==============================================================================
+# Executables
+# ==============================================================================
+
+# SambaConfigApp - GUI application
+@CMAKE_INSTALL_PREFIX@/bin/SambaConfig                   --  gen_context(system_u:object_r:sambaconfig_app_exec_t,s0)
+@CMAKE_INSTALL_PREFIX@/bin/SambaConfig\.sh               --  gen_context(system_u:object_r:sambaconfig_app_exec_t,s0)
+
+# SambaConfigHelper - D-Bus activated helper (root)
+@CMAKE_INSTALL_PREFIX@/libexec/SambaConfigHelper             --  gen_context(system_u:object_r:sambaconfig_helper_exec_t,s0)
+
+
+# ==============================================================================
+# Shared library - libSambaConfigUtility.so
+# ==============================================================================
+
+@CMAKE_INSTALL_PREFIX@/lib/libSambaConfigUtility\.so(\..*)? --  gen_context(system_u:object_r:sambaconfig_lib_t,s0)
+@CMAKE_INSTALL_PREFIX@/lib64/libSambaConfigUtility\.so(\..*)? --  gen_context(system_u:object_r:sambaconfig_lib_t,s0)
+
+
+# ==============================================================================
+# User configuration - ~/.config/SambaConfig/
+# ==============================================================================
+
+HOME_DIR/\.config/SambaConfig(/.*)?        gen_context(system_u:object_r:sambaconfig_conf_t,s0)
+
+
+# ==============================================================================
+# PolKit policy file (ChangeAuthMode writes this file)
+# ==============================================================================
+
+/usr/share/polkit-1/actions/org\.presire\.sambaconfig\.policy       --  gen_context(system_u:object_r:sambaconfig_polkit_t,s0)
+
+
+# ==============================================================================
+# Non-standard Samba config paths (reuse samba_etc_t)
+# ==============================================================================
+
+/usr/local/samba/etc(/.*)?     gen_context(system_u:object_r:samba_etc_t,s0)
+/usr/local/etc/samba(/.*)?     gen_context(system_u:object_r:samba_etc_t,s0)

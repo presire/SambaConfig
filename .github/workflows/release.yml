@@ -1,0 +1,191 @@
+name: Build and Release Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  PROJECT_NAME: sambaconfig
+
+jobs:
+  # ==================================================
+  # Extract version from tag
+  # ==================================================
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ github.ref_name }}
+    steps:
+      - name: Extract version from tag
+        id: version
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Tag: ${TAG}, Version: ${VERSION}"
+
+  # ==================================================
+  # Build RPM on openSUSE Leap 16.0
+  # ==================================================
+  build-rpm-leap:
+    needs: prepare
+    runs-on: ubuntu-latest
+    container:
+      image: opensuse/leap:16.0
+    steps:
+      - name: Install build dependencies
+        run: |
+          zypper --non-interactive refresh
+          zypper --non-interactive install --no-recommends \
+            git rpm-build rpmdevtools tar gzip \
+            cmake gcc-c++ pkgconfig \
+            qt6-base-devel qt6-declarative-devel \
+            qt6-tools-devel qt6-linguist-devel \
+            libpolkit-qt6-1-devel \
+            libsmbclient-devel samba-client \
+            checkpolicy selinux-policy-devel
+
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Sync version from tag
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          find . -name CMakeLists.txt -exec \
+            sed -i -E "s/(project\([^ ]+ VERSION )[0-9]+\.[0-9]+\.[0-9]+/\1${VERSION}/" {} +
+
+      - name: Setup rpmbuild tree
+        run: rpmdev-setuptree
+
+      - name: Create source tarball
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          SRCDIR="${PROJECT_NAME}-${VERSION}"
+          mkdir -p "/tmp/${SRCDIR}"
+          cp -a . "/tmp/${SRCDIR}/"
+          tar czf "${HOME}/rpmbuild/SOURCES/${PROJECT_NAME}-${VERSION}.tar.gz" \
+            -C /tmp "${SRCDIR}"
+
+      - name: Build RPM
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          rpmbuild -ba packaging/rpm/sambaconfig.spec \
+            --define "_version ${VERSION}" \
+            --define "with_selinux 1"
+
+      - name: Rename RPM with distro suffix
+        run: |
+          mkdir -p rpms
+          for f in ${HOME}/rpmbuild/RPMS/**/*.rpm; do
+            basename=$(basename "$f" .rpm)
+            cp "$f" "rpms/${basename}.leap16.0.rpm"
+          done
+
+      - name: Upload RPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rpm-opensuse-leap-16.0
+          path: rpms/*.rpm
+
+  # ==================================================
+  # Build DEB on Debian Trixie
+  # ==================================================
+  build-deb-trixie:
+    needs: prepare
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git ca-certificates \
+            build-essential cmake pkg-config \
+            debhelper devscripts \
+            qt6-base-dev qt6-declarative-dev \
+            qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
+            qml6-module-qtquick-controls \
+            libpolkit-qt6-1-dev \
+            libsmbclient-dev
+
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Sync version from tag
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          find . -name CMakeLists.txt -exec \
+            sed -i -E "s/(project\([^ ]+ VERSION )[0-9]+\.[0-9]+\.[0-9]+/\1${VERSION}/" {} +
+
+      - name: Prepare debian directory
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          cp -r packaging/debian debian
+          # Generate changelog entry
+          DEBEMAIL="ci@github.com" DEBFULLNAME="CI" \
+            dch --create --package sambaconfig \
+            --newversion "${VERSION}-1" \
+            "Automated build from tag ${{ needs.prepare.outputs.tag }}"
+
+      - name: Build DEB
+        run: dpkg-buildpackage -us -uc -b
+
+      - name: Collect DEB packages
+        run: |
+          mkdir -p debs
+          cp ../*.deb debs/
+
+      - name: Upload DEB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: deb-debian-trixie
+          path: debs/*.deb
+
+  # ==================================================
+  # Create GitHub Release
+  # ==================================================
+  release:
+    needs: [prepare, build-rpm-leap, build-deb-trixie]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts/
+
+      - name: List artifacts
+        run: find artifacts/ -type f -name '*.rpm' -o -name '*.deb'
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: "SambaConfig ${{ needs.prepare.outputs.version }}"
+          draft: false
+          prerelease: false
+          files: |
+            artifacts/**/*.rpm
+            artifacts/**/*.deb
+          body: |
+            ## SambaConfig ${{ needs.prepare.outputs.version }}
+
+            ### Packages
+            - **RPM** (openSUSE Leap 16.0): `sambaconfig-${{ needs.prepare.outputs.version }}-*.leap16.0.rpm`
+            - **DEB** (Debian 13 Trixie): `sambaconfig_${{ needs.prepare.outputs.version }}-1_amd64.deb`
+
+            ### Installation
+
+            **openSUSE Leap 16.0:**
+            ```bash
+            sudo zypper install ./sambaconfig-*.leap16.0.rpm
+            ```
+
+            **Debian 13 Trixie:**
+            ```bash
+            sudo apt install ./sambaconfig_*.deb
+            ```

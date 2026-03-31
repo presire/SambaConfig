@@ -1,0 +1,154 @@
+## <summary>SELinux policy interfaces for SambaConfig - Samba GUI configuration tool.</summary>
+
+
+########################################
+## <summary>
+##   Execute a domain transition to the SambaConfigHelper domain.
+##   Used for D-Bus service activation.
+## </summary>
+## <param name="domain">
+##   <summary>
+##   Domain allowed to transition (e.g., system_dbusd_t).
+##   </summary>
+## </param>
+#
+interface(`sambaconfig_domtrans_helper',`
+    gen_require(`
+        type sambaconfig_helper_t, sambaconfig_helper_exec_t;
+    ')
+
+    allow $1 sambaconfig_helper_exec_t:file { read getattr open execute };
+    allow $1 sambaconfig_helper_t:process transition;
+    type_transition $1 sambaconfig_helper_exec_t:process sambaconfig_helper_t;
+    allow sambaconfig_helper_t sambaconfig_helper_exec_t:file { read getattr open execute entrypoint };
+    allow sambaconfig_helper_t $1:fd use;
+    allow sambaconfig_helper_t $1:fifo_file { read write open getattr };
+    allow sambaconfig_helper_t $1:process sigchld;
+')
+
+
+########################################
+## <summary>
+##   Execute a domain transition to the SambaConfigApp domain.
+##   Used when a user launches the GUI application.
+## </summary>
+## <param name="domain">
+##   <summary>
+##   Domain allowed to transition (e.g., unconfined_t).
+##   </summary>
+## </param>
+#
+interface(`sambaconfig_domtrans_app',`
+    gen_require(`
+        type sambaconfig_app_t, sambaconfig_app_exec_t;
+    ')
+
+    allow $1 sambaconfig_app_exec_t:file { read getattr open execute };
+    allow $1 sambaconfig_app_t:process transition;
+    type_transition $1 sambaconfig_app_exec_t:process sambaconfig_app_t;
+    allow sambaconfig_app_t sambaconfig_app_exec_t:file { read getattr open execute entrypoint };
+    allow sambaconfig_app_t $1:fd use;
+    allow sambaconfig_app_t $1:fifo_file { read write open getattr };
+    allow sambaconfig_app_t $1:process sigchld;
+')
+
+
+########################################
+## <summary>
+##   Send and receive D-Bus messages to/from the SambaConfigHelper.
+## </summary>
+## <param name="domain">
+##   <summary>
+##   Domain allowed to communicate via D-Bus.
+##   </summary>
+## </param>
+#
+interface(`sambaconfig_dbus_chat_helper',`
+    gen_require(`
+        type sambaconfig_helper_t;
+        class dbus send_msg;
+    ')
+
+    allow $1 sambaconfig_helper_t:dbus send_msg;
+    allow sambaconfig_helper_t $1:dbus send_msg;
+')
+
+
+########################################
+## <summary>
+##   Send and receive D-Bus messages to/from the SambaConfigApp.
+## </summary>
+## <param name="domain">
+##   <summary>
+##   Domain allowed to communicate via D-Bus.
+##   </summary>
+## </param>
+#
+interface(`sambaconfig_dbus_chat_app',`
+    gen_require(`
+        type sambaconfig_app_t;
+        class dbus send_msg;
+    ')
+
+    allow $1 sambaconfig_app_t:dbus send_msg;
+    allow sambaconfig_app_t $1:dbus send_msg;
+')
+
+
+########################################
+## <summary>
+##   Load and execute the SambaConfigUtility shared library.
+## </summary>
+## <param name="domain">
+##   <summary>
+##   Domain allowed to load the library.
+##   </summary>
+## </param>
+#
+interface(`sambaconfig_load_lib',`
+    gen_require(`
+        type sambaconfig_lib_t;
+    ')
+
+    allow $1 sambaconfig_lib_t:file { read open getattr execute map };
+')
+
+
+########################################
+## <summary>
+##   Manage SambaConfig user configuration files in ~/.config/SambaConfig/.
+## </summary>
+## <param name="domain">
+##   <summary>
+##   Domain allowed to manage config files.
+##   </summary>
+## </param>
+#
+interface(`sambaconfig_manage_conf',`
+    gen_require(`
+        type sambaconfig_conf_t;
+    ')
+
+    allow $1 sambaconfig_conf_t:dir { search read write getattr open add_name remove_name create };
+    allow $1 sambaconfig_conf_t:file { read write open getattr setattr create unlink rename };
+')
+
+
+########################################
+## <summary>
+##   Read and write the SambaConfig PolKit policy file.
+##   Required by SambaConfigHelper for ChangeAuthMode.
+## </summary>
+## <param name="domain">
+##   <summary>
+##   Domain allowed to manage the PolKit policy file.
+##   </summary>
+## </param>
+#
+interface(`sambaconfig_manage_polkit',`
+    gen_require(`
+        type sambaconfig_polkit_t;
+    ')
+
+    allow $1 sambaconfig_polkit_t:file { read write open getattr setattr };
+')

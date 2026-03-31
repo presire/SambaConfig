@@ -1,0 +1,57 @@
+# ビルド出力
+**/Debug/
+**/DebugPP/
+**/Debug_Clion/
+**/Release/
+**/ReleasePP/
+**/Release_CLion/
+**/build/
+
+# オブジェクト・ライブラリ
+**/*.o
+**/*.lo
+**/*.so
+**/*.a
+**/*.out
+**/*.0
+**/Makefile
+
+# プロジェクト固有
+**/ca/
+**/key/
+**/SambaConfig.json
+**/*_bak.*
+**/*_bak/
+**/Required_Build.txt
+**/org.presire.sambaconfig*
+
+# IDE
+**/*.user
+**/.idea/
+**/.qtcreator
+**/.vscode/
+**/compile_commands.json
+**/.cache/
+
+# CMake
+**/CMakeCache.txt
+**/CMakeFiles/
+**/cmake_install.cmake
+**/CTestTestfile.cmake
+**/Testing/
+
+# Claude Code
+.claude/
+.mcp.json
+CLAUDE.md
+
+# OpenCode
+.opencode/
+opencode.json
+AGENTS.md
+
+# その他
+tags
+*.swp
+*.swo
+*~
